@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Crossword Typing</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --card: #0f3460;
+    --accent: #e94560;
+    --gold: #f5c842;
+    --green: #4ecca3;
+    --soft: #a8b2d8;
+    --white: #eef2ff;
+    --cs: 32px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: 'Nunito', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 8px;
+    overflow-x: hidden;
+  }
+  .stars {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(ellipse at 20% 30%, #1a1a4e 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 70%, #0f2040 0%, transparent 60%);
+  }
+  .stars::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 25% 60%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 40% 30%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 55% 80%, rgba(255,255,255,0.2) 0%, transparent 100%),
+      radial-gradient(1px 1px at 70% 20%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 85% 55%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 92% 10%, rgba(255,255,255,0.5) 0%, transparent 100%);
+  }
+  #app { position: relative; z-index: 1; width: 100%; max-width: 580px; }
+
+  .grid-section {
+    background: white;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+    border: 2px solid #111;
+    display: inline-block;
+    width: 100%;
+  }
+  #cw-grid-wrap {
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+    padding: 2px;
+  }
+  #cw-grid {
+    display: grid;
+    gap: 0;
+    border: 2px solid #111;
+  }
+  .cw-cell {
+    width: var(--cs); height: var(--cs);
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Fredoka One', cursive;
+    font-size: 0.9rem;
+    font-weight: bold;
+    transition: color 0.2s ease;
+  }
+  .cw-cell.empty   { background: #111; }
+  .cw-cell.pending { background: white; border: 1px solid #bbb; color: transparent; }
+  .cw-cell.solved-normal {
+    background: white; border: 1px solid #bbb;
+    color: #111;
+    animation: cell-pop 0.35s cubic-bezier(0.175,0.885,0.32,1.275);
+  }
+  .cw-cell.solved-hint {
+    background: #fffbe6; border: 1px solid #bbb;
+    color: #b8860b;
+    animation: cell-pop 0.35s cubic-bezier(0.175,0.885,0.32,1.275);
+  }
+  .cw-cell.active-word {
+    background: #e8f4ff;
+  }
+  .cell-num {
+    position: absolute;
+    top: 1px; left: 2px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.45rem;
+    font-weight: 800;
+    color: #333;
+    line-height: 1;
+  }
+  @keyframes cell-pop {
+    0%{transform:scale(0.5);opacity:0} 100%{transform:scale(1);opacity:1}
+  }
+  .grid-empty-msg { color: var(--soft); font-size: 0.82rem; text-align: center; padding: 10px; }
+
+  .clue-card {
+    background: var(--card);
+    border-radius: 18px;
+    padding: 18px 16px;
+    margin-bottom: 10px;
+    border: 1px solid rgba(168,178,216,0.2);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.3);
+  }
+  .clue-number {
+    font-size: 0.72rem; font-weight: 800;
+    color: var(--accent); text-transform: uppercase;
+    letter-spacing: 2px; margin-bottom: 5px;
+  }
+  .clue-text {
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.3rem; color: var(--white);
+    line-height: 1.3; margin-bottom: 12px;
+  }
+  .letter-row {
+    display: flex; gap: 4px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .letter-box {
+    width: var(--cs); height: var(--cs);
+    border-radius: 7px;
+    border: 2px solid rgba(168,178,216,0.35);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Fredoka One', cursive;
+    font-size: 1rem;
+    color: var(--white);
+    background: var(--surface);
+    transition: all 0.12s ease;
+  }
+  .letter-box.filled       { border-color: var(--soft); }
+  .letter-box.cross-revealed{ border-color: rgba(168,178,216,0.2); color: rgba(168,178,216,0.35); }
+  .letter-box.hint-revealed{ border-color: var(--gold); color: var(--gold); }
+  .letter-box.correct      { border-color: var(--green); color: var(--green); background: rgba(78,204,163,0.08); }
+  .letter-box.shake        { animation: shake 0.32s ease; }
+  @keyframes shake {
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-5px)} 40%{transform:translateX(5px)}
+    60%{transform:translateX(-3px)} 80%{transform:translateX(3px)}
+  }
+
+  .btn-row { display: flex; gap: 10px; justify-content: center; }
+  .btn {
+    font-family: 'Fredoka One', cursive;
+    font-size: 1rem; border: none;
+    border-radius: 11px; padding: 9px 18px;
+    cursor: pointer; transition: all 0.12s ease;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-hint { background: rgba(245,200,66,0.15); color: var(--gold); border: 2px solid var(--gold); }
+  .btn-hint:hover { background: rgba(245,200,66,0.25); }
+  .btn-skip { background: rgba(168,178,216,0.1); color: var(--soft); border: 2px solid rgba(168,178,216,0.3); }
+  .btn-skip:hover { background: rgba(168,178,216,0.2); }
+  .skip-count { font-size: 0.75rem; color: var(--soft); text-align: center; margin-top: 7px; min-height: 16px; }
+
+
+
+  .finish-grid-wrap {
+    display: flex; justify-content: center;
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+  .finish-grid-wrap .cw-grid-mini {
+    display: grid; gap: 0;
+    border: 2px solid #111;
+    background: white;
+    border-radius: 4px;
+  }
+  .btn-certificate {
+    background: rgba(245,200,66,0.15); color: var(--gold);
+    border: 2px solid var(--gold);
+    font-family: 'Fredoka One', cursive;
+    font-size: 1rem; border-radius: 11px;
+    padding: 10px 20px; cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .btn-certificate:active { transform: scale(0.95); }
+
+  /* Certificate modal */
+  .cert-modal {
+    border-color: var(--gold);
+    max-width: 420px;
+    text-align: center;
+  }
+  .cert-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.5rem; color: var(--gold);
+    margin-bottom: 4px;
+  }
+  .cert-date { font-size: 0.8rem; color: var(--soft); margin-bottom: 12px; }
+  .cert-grid { display: flex; justify-content: center; margin-bottom: 12px; overflow-x: auto; }
+  .cert-grid .cw-grid-mini { display: grid; gap: 0; border: 2px solid #111; background: white; }
+  .cert-stats {
+    font-family: 'Fredoka One', cursive;
+    font-size: 1rem; color: var(--white);
+    margin-bottom: 10px; line-height: 1.8;
+  }
+  .cert-words {
+    font-size: 0.8rem; color: var(--soft);
+    line-height: 1.6;
+  }
+  .finish-emoji { font-size: 3.5rem; margin-bottom: 12px; }
+  .finish-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 2rem; color: var(--gold);
+    text-shadow: 0 0 28px rgba(245,200,66,0.5);
+    margin-bottom: 8px;
+  }
+  .finish-stats { color: var(--soft); font-size: 0.88rem; margin-bottom: 14px; }
+  .btn-play-again {
+    background: var(--accent); color: white;
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.15rem; border: none;
+    border-radius: 13px; padding: 13px 32px;
+    cursor: pointer; transition: all 0.12s ease;
+  }
+  .btn-play-again:active { transform: scale(0.95); }
+
+  #start-screen { text-align: center; padding: 36px 16px; }
+  .start-emoji { font-size: 3.5rem; margin-bottom: 14px; }
+  .start-title { font-family: 'Fredoka One', cursive; font-size: 2.2rem; color: var(--gold); margin-bottom: 10px; }
+  .start-desc { color: var(--soft); font-size: 0.97rem; line-height: 1.65; margin-bottom: 26px; }
+  .btn-start {
+    background: var(--green); color: var(--bg);
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.25rem; border: none;
+    border-radius: 13px; padding: 13px 36px;
+    cursor: pointer; transition: all 0.12s ease;
+    box-shadow: 0 4px 18px rgba(78,204,163,0.4);
+  }
+  .btn-start:active { transform: scale(0.95); }
+
+  .confetti-piece {
+    position: fixed; width: 9px; height: 9px;
+    pointer-events: none; z-index: 200; border-radius: 2px;
+  }
+</style>
+</head>
+<body>
+<div class="stars"></div>
+<div id="app">
+
+  <div id="game-screen">
+    <div class="grid-section">
+      <div id="cw-grid-wrap">
+        <div id="cw-grid"></div>
+      </div>
+    </div>
+
+    <div class="clue-card">
+      <div class="clue-number" id="clue-number">Clue 1 of 10</div>
+      <div class="clue-text"   id="clue-text"></div>
+      <div class="letter-row"  id="letter-row"></div>
+      <div class="btn-row">
+        <button class="btn btn-hint" onclick="useHint()">💡 hint</button>
+        <button class="btn btn-skip" onclick="skipClue()">⏭ skip</button>
+      </div>
+      <div class="skip-count" id="skip-count"></div>
+    </div>
+  </div>
+
+  <div id="finish-screen" style="display:none">
+    <div class="finish-emoji">🎉</div>
+    <div class="finish-title">Puzzle Complete!</div>
+    <div class="finish-stats" id="finish-stats"></div>
+    <div class="finish-grid-wrap" id="finish-grid-wrap"></div>
+    <div class="btn-row" style="margin-top:16px; justify-content:center;">
+      <button class="btn-play-again" onclick="startGame()">Play Again!</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── AUDIO ─────────────────────────────────────────────────────────────────────
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // Unlock iOS with a silent buffer
+    const buf = audioCtx.createBuffer(1, 1, 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+    src.start(0);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// Register on every possible early gesture
+['keydown','mousedown','touchstart','pointerdown'].forEach(ev =>
+  document.addEventListener(ev, ensureAudio, {passive:true})
+);
+
+function tone(freq, dur, vol=0.13, type='sine', delay=0) {
+  if (!audioCtx) return;
+  try {
+    const osc  = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = audioCtx.currentTime + delay;
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.start(t); osc.stop(t + dur + 0.01);
+  } catch(e) {}
+}
+
+function sndWrong()  { tone(160, 0.12, 0.05, 'triangle'); }
+function sndLetter() { tone(560, 0.07, 0.10, 'sine'); }
+function sndHint()   { tone(420, 0.14, 0.10, 'triangle'); }
+function sndWord()   { [523,659,784,1047].forEach((f,i) => tone(f, 0.13, 0.13, 'sine', i*0.07)); }
+function sndStory()  {
+  [523,659,784,1047,1319].forEach((f,i) => tone(f, 0.16, 0.15, 'sine', i*0.065));
+  tone(1568, 0.35, 0.13, 'sine', 0.45);
+}
+function sndFinish() {
+  [523,659,784,1047,1319,1568,2093].forEach((f,i) => tone(f, 0.18, 0.15, 'sine', i*0.075));
+}
+
+// ── CLUE BANK ─────────────────────────────────────────────────────────────────
+const ALL_CLUES = [
+  // ANIMALS
+  {word:'BEAR',   clue:'A big furry animal that loves honey and sleeps all winter'},
+  {word:'WOLF',   clue:'A wild dog that howls at the moon and lives in a pack'},
+  {word:'DEER',   clue:'A gentle animal with big eyes that lives in forests'},
+  {word:'FROG',   clue:'A small green creature that hops and lives near ponds'},
+  {word:'CRAB',   clue:'A sea creature with claws and a hard shell that walks sideways'},
+  {word:'SWAN',   clue:'A big white bird with a very long neck that lives on lakes'},
+  {word:'SHARK',  clue:'A large fierce fish with lots of sharp teeth'},
+  {word:'TIGER',  clue:'A big stripy cat that lives in the jungle'},
+  {word:'ZEBRA',  clue:'A horse-like animal with black and white stripes'},
+  {word:'CAMEL',  clue:'A desert animal with one or two humps on its back'},
+  {word:'PANDA',  clue:'A black and white bear from China that eats bamboo'},
+  {word:'KOALA',  clue:'A fluffy Australian animal that sleeps in trees'},
+  {word:'LLAMA',  clue:'A fluffy South American animal a bit like a camel but smaller'},
+  {word:'HIPPO',  clue:'A huge heavy animal that spends most of its time in rivers'},
+  {word:'RHINO',  clue:'A large grey animal with a horn on its nose'},
+  {word:'OTTER',  clue:'A sleek furry animal that swims and loves to float on its back'},
+  {word:'MOOSE',  clue:'A very large deer with enormous flat antlers'},
+  {word:'RAVEN',  clue:'A large clever black bird often seen near old castles'},
+  {word:'ROBIN',  clue:'A small bird with a bright red chest'},
+  {word:'SNAIL',  clue:'A slow creature that carries its shell on its back'},
+  {word:'SLOTH',  clue:'The slowest animal in the world -- it barely moves at all'},
+  {word:'GECKO',  clue:'A small lizard that can walk up walls and ceilings'},
+  {word:'VIPER',  clue:'A type of venomous snake'},
+  {word:'TROUT',  clue:'A freshwater fish popular with anglers'},
+  {word:'STOAT',  clue:'A small quick furry predator that turns white in winter'},
+  {word:'FINCH',  clue:'A small seed-eating bird with a short stout beak'},
+  {word:'HERON',  clue:'A tall grey bird that stands very still waiting to catch fish'},
+  {word:'MOLE',   clue:'A small furry animal that digs tunnels underground'},
+  {word:'VOLE',   clue:'A tiny furry rodent that lives near rivers and in fields'},
+  {word:'NEWT',   clue:'A small amphibian that lives near ponds'},
+  {word:'TOAD',   clue:'Like a frog but bumpier and drier, found in gardens'},
+  {word:'MOTH',   clue:'Like a butterfly but comes out at night and loves lamplight'},
+  {word:'WASP',   clue:'A stripy yellow and black insect with a painful sting'},
+  {word:'MOUSE',  clue:'A tiny furry creature with a long tail and big ears'},
+  {word:'HORSE',  clue:'A large animal people ride, that can gallop very fast'},
+  {word:'SHEEP',  clue:'A fluffy farm animal that gives us wool'},
+  {word:'GOAT',   clue:'A horned farm animal that will chew almost anything'},
+  {word:'DUCK',   clue:'A bird that quacks and swims on ponds'},
+  {word:'DOVE',   clue:'A gentle white bird that is a symbol of peace'},
+  {word:'CROW',   clue:'A large black bird that is very clever and loves shiny things'},
+  {word:'SLUG',   clue:'Like a snail but without a shell -- leaves a trail of slime'},
+  {word:'WORM',   clue:'A long thin pink creature that lives in the soil'},
+  {word:'STORK',  clue:'A large white bird with a long red beak, said to deliver babies'},
+  {word:'TAPIR',  clue:'An odd-looking animal with a short trunk, found in rainforests'},
+  {word:'HYENA',  clue:'A spotted animal known for its strange laughing call'},
+  {word:'LEMUR',  clue:'A big-eyed animal with a stripy tail from Madagascar'},
+  {word:'MACAW',  clue:'A large brightly coloured parrot from South America'},
+  {word:'SQUID',  clue:'A sea creature with ten tentacles that can squirt ink'},
+  {word:'PRAWN',  clue:'A small pink sea creature you might find in a sandwich'},
+  {word:'SKUNK',  clue:'A black and white animal famous for its terrible smell'},
+  {word:'BISON',  clue:'A large shaggy wild ox from the American plains'},
+  {word:'EAGLE',  clue:'A large powerful bird that soars high and has very sharp eyes'},
+  {word:'ADDER',  clue:'A venomous British snake with a zigzag pattern on its back'},
+
+  // FOOD
+  {word:'SOUP',   clue:'A warm liquid food you eat with a spoon'},
+  {word:'CAKE',   clue:'A sweet baked treat often eaten at birthdays'},
+  {word:'PLUM',   clue:'A small round purple fruit with a stone in the middle'},
+  {word:'PEAR',   clue:'A green or yellow fruit shaped like a teardrop'},
+  {word:'LIME',   clue:'A small green citrus fruit, sourer than a lemon'},
+  {word:'MANGO',  clue:'A juicy tropical fruit with orange flesh and a big flat stone'},
+  {word:'GRAPE',  clue:'A small round fruit that grows in bunches on a vine'},
+  {word:'MELON',  clue:'A large round fruit with sweet flesh inside'},
+  {word:'PEACH',  clue:'A soft fuzzy fruit with a stone inside and sweet orange flesh'},
+  {word:'LEMON',  clue:'A bright yellow citrus fruit that is very sour'},
+  {word:'ONION',  clue:'A round vegetable that makes your eyes water when you chop it'},
+  {word:'CARROT', clue:'An orange vegetable that grows underground and rabbits love'},
+  {word:'POTATO', clue:'A starchy vegetable that can be boiled, baked, or made into chips'},
+  {word:'GARLIC', clue:'A white bulb used in cooking that has a very strong smell'},
+  {word:'PEPPER', clue:'A red, yellow or green vegetable shaped like a bell'},
+  {word:'RADISH', clue:'A small red vegetable with a peppery crunch'},
+  {word:'TURNIP', clue:'A round white and purple root vegetable'},
+  {word:'CELERY', clue:'A long crunchy green vegetable with a very distinctive smell'},
+  {word:'SYRUP',  clue:'A thick sweet liquid poured on pancakes'},
+  {word:'WAFER',  clue:'A very thin crispy biscuit often found in ice cream'},
+  {word:'BAGEL',  clue:'A ring-shaped bread roll that is boiled before it is baked'},
+  {word:'DONUT',  clue:'A fried ring of dough coated in sugar or icing'},
+  {word:'TOFFEE', clue:'A chewy sweet made from boiled sugar and butter'},
+  {word:'CRISP',  clue:'A thin slice of potato fried until crunchy, comes in a packet'},
+  {word:'CREAM',  clue:'The thick white fatty part of milk, lovely on strawberries'},
+  {word:'BUTTER', clue:'A yellow spread made from churned cream, goes on toast'},
+  {word:'CEREAL', clue:'A breakfast food made from grains, eaten with milk'},
+  {word:'WAFFLE', clue:'A crispy grid-patterned treat made from batter'},
+  {word:'MUFFIN', clue:'A small round cake baked in a little paper cup'},
+  {word:'NOODLE', clue:'A long thin strip of pasta, common in Asian cooking'},
+  {word:'PICKLE', clue:'A vegetable preserved in vinegar, often served with cheese'},
+  {word:'RAISIN', clue:'A dried grape, small and wrinkly and sweet'},
+  {word:'WALNUT', clue:'A wrinkly brown nut that looks a bit like a tiny brain'},
+  {word:'ALMOND', clue:'A pale oval nut used in lots of baking'},
+  {word:'CASHEW', clue:'A curved pale nut that grows attached to a tropical fruit'},
+  {word:'OLIVE',  clue:'A small oval fruit, green or black, used in cooking'},
+  {word:'CURRY',  clue:'A spicy dish popular in India, often eaten with rice'},
+  {word:'GRAVY',  clue:'A warm brown sauce poured over a roast dinner'},
+  {word:'SALSA',  clue:'A spicy tomato sauce often eaten with tortilla chips'},
+  {word:'TOAST',  clue:'Bread that has been browned under a grill or in a toaster'},
+  {word:'PRETZEL',clue:'A knobbly twisted bread snack sprinkled with salt'},
+  {word:'CHEESE', clue:'A solid dairy food made from milk, comes in many varieties'},
+
+  // NATURE & WEATHER
+  {word:'CLOUD',  clue:'A fluffy white or grey mass floating in the sky made of tiny water drops'},
+  {word:'STORM',  clue:'Very bad weather with strong wind, rain and sometimes thunder'},
+  {word:'FROST',  clue:'A thin layer of ice crystals that forms on cold mornings'},
+  {word:'FLOOD',  clue:'When too much water covers land that is usually dry'},
+  {word:'MIST',   clue:'A thin foggy haze that makes it hard to see far'},
+  {word:'HAIL',   clue:'Frozen rain that falls as small balls of ice'},
+  {word:'SLEET',  clue:'A mix of rain and snow falling at the same time'},
+  {word:'EMBER',  clue:'A small glowing piece of coal or wood in a dying fire'},
+  {word:'RIVER',  clue:'A long flowing body of water that runs into the sea'},
+  {word:'CLIFF',  clue:'A steep wall of rock at the edge of the sea or a high place'},
+  {word:'SWAMP',  clue:'A wet, boggy area of land full of mud and strange plants'},
+  {word:'DUNE',   clue:'A hill made entirely of sand, found in deserts and on beaches'},
+  {word:'GROVE',  clue:'A small group of trees'},
+  {word:'MARSH',  clue:'A flat wet area of land where reeds and rushes grow'},
+  {word:'TUNDRA', clue:'A vast flat frozen landscape near the Arctic with no trees'},
+  {word:'LAGOON', clue:'A shallow body of seawater separated from the sea by a sandbar'},
+  {word:'REEF',   clue:'A ridge of rock or coral just below the surface of the sea'},
+  {word:'PETAL',  clue:'One of the coloured parts of a flower'},
+  {word:'THORN',  clue:'A sharp spike on a plant like a rose'},
+  {word:'ACORN',  clue:'The small nut of an oak tree, beloved by squirrels'},
+  {word:'POLLEN', clue:'Fine powder made by flowers that bees carry to other flowers'},
+  {word:'CREST',  clue:'The top of a hill or wave'},
+  {word:'DELTA',  clue:'A flat area where a river splits into many streams before the sea'},
+  {word:'POLAR',  clue:'To do with the icy regions at the very top or bottom of the Earth'},
+  {word:'FUNGI',  clue:'The group of living things that includes mushrooms and toadstools'},
+  {word:'DESERT', clue:'A very hot dry place with lots of sand and almost no rain'},
+
+  // SPACE
+  {word:'MOON',   clue:'The large rocky ball that orbits the Earth and lights up the night'},
+  {word:'STAR',   clue:'A huge ball of burning gas in space -- our sun is one'},
+  {word:'MARS',   clue:'The red planet -- fourth from the sun'},
+  {word:'ORBIT',  clue:'The curved path a planet or moon follows around another object'},
+  {word:'COMET',  clue:'A space rock with a bright glowing tail that zooms past the sun'},
+  {word:'METEOR', clue:'A piece of rock from space that burns up as it falls to Earth'},
+  {word:'ROCKET', clue:'A machine that blasts off into space using powerful engines'},
+  {word:'PLANET', clue:'A large round object in space that travels around a star'},
+  {word:'SATURN', clue:'The planet famous for its beautiful rings'},
+  {word:'GALAXY', clue:'A huge collection of billions of stars in space'},
+  {word:'NEBULA', clue:'A giant cloud of gas and dust in space where new stars are born'},
+  {word:'LUNAR',  clue:'To do with the moon'},
+  {word:'SOLAR',  clue:'To do with the sun'},
+  {word:'NOVA',   clue:'A star that suddenly becomes much brighter for a short time'},
+  {word:'PROBE',  clue:'A spacecraft sent to explore space without any humans on board'},
+  {word:'ROVER',  clue:'A small robotic vehicle driven across the surface of a planet'},
+  {word:'CRATER', clue:'A large bowl-shaped hole made by a meteor hitting a planet'},
+  {word:'AURORA', clue:'Colourful lights that dance in the sky near the North or South Pole'},
+
+  // SCIENCE & MATHS
+  {word:'ATOM',   clue:'The tiniest building block of all matter'},
+  {word:'LASER',  clue:'A very concentrated beam of light'},
+  {word:'PRISM',  clue:'A glass shape that splits white light into all the colours of the rainbow'},
+  {word:'LEVER',  clue:'A bar resting on a pivot, used to lift heavy things more easily'},
+  {word:'MAGNET', clue:'An object that attracts metal and has a north and south pole'},
+  {word:'FOSSIL', clue:'Remains of an ancient creature preserved in rock over millions of years'},
+  {word:'OXYGEN', clue:'The gas in air that humans and animals need to breathe'},
+  {word:'CARBON', clue:'A chemical element found in all living things and in coal and diamonds'},
+  {word:'ENERGY', clue:'The ability to do work -- it comes in many forms like heat and light'},
+  {word:'FORCE',  clue:'A push or pull that can make things move or stop'},
+  {word:'RATIO',  clue:'A way of comparing two numbers, like two to one'},
+  {word:'ANGLE',  clue:'The amount of turn between two lines that meet at a point'},
+  {word:'PRIME',  clue:'A number that can only be divided by itself and one, like 7 or 13'},
+  {word:'DIGIT',  clue:'A single number from 0 to 9'},
+  {word:'SOLID',  clue:'A state of matter with a fixed shape, like ice or rock'},
+  {word:'LIQUID', clue:'A state of matter that flows and takes the shape of its container'},
+  {word:'VAPOUR', clue:'The gas form of something that is usually liquid, like steam'},
+  {word:'NERVE',  clue:'A fibre that carries signals between your brain and your body'},
+  {word:'PULSE',  clue:'The regular beat of your heart that you can feel in your wrist'},
+  {word:'VENOM',  clue:'Poison produced by an animal like a snake or spider'},
+  {word:'SPINE',  clue:'The column of bones running down the middle of your back'},
+  {word:'SKULL',  clue:'The bony structure that protects your brain'},
+  {word:'ORGAN',  clue:'A part of the body with a specific job, like the heart or lungs'},
+  {word:'VIRUS',  clue:'A tiny thing that can make you ill and spreads from person to person'},
+  {word:'GERM',   clue:'A tiny living thing that can cause illness'},
+
+  // OBJECTS & TOOLS
+  {word:'CLOCK',  clue:'A device that tells you what time it is'},
+  {word:'TORCH',  clue:'A small handheld light you can carry in the dark'},
+  {word:'BRUSH',  clue:'A tool with bristles used for painting, cleaning or doing hair'},
+  {word:'CHAIN',  clue:'A series of metal links joined together'},
+  {word:'WHEEL',  clue:'A round object that spins on an axle to help things move'},
+  {word:'BLADE',  clue:'The sharp flat cutting part of a knife or sword'},
+  {word:'VALVE',  clue:'A device that controls the flow of liquid or gas through a pipe'},
+  {word:'DRILL',  clue:'A tool that spins to make holes in wood or walls'},
+  {word:'LATCH',  clue:'A simple fastening that holds a gate or door closed'},
+  {word:'LATHE',  clue:'A machine that spins wood or metal so it can be shaped'},
+  {word:'SCREW',  clue:'A metal fastener with a spiral thread, driven in with a special tool'},
+  {word:'PLANK',  clue:'A long flat piece of wood'},
+  {word:'RIVET',  clue:'A small metal bolt used to join metal plates together permanently'},
+  {word:'SPADE',  clue:'A tool with a flat metal head used for digging in the garden'},
+  {word:'SPOON',  clue:'A utensil with a round bowl used for eating soup or cereal'},
+  {word:'FLASK',  clue:'A sealed container that keeps drinks hot or cold for hours'},
+  {word:'FRAME',  clue:'A structure that surrounds and supports something like a picture'},
+  {word:'PURSE',  clue:'A small bag for carrying money and cards'},
+  {word:'GLOVE',  clue:'A covering for your hand with separate sections for each finger'},
+  {word:'SCARF',  clue:'A long piece of fabric worn around the neck to keep warm'},
+  {word:'CABLE',  clue:'A thick wire used to carry electricity or hold things in place'},
+  {word:'WEDGE',  clue:'A triangular block used to split things apart or prop them up'},
+
+  // PLACES & BUILDINGS
+  {word:'TOWER',  clue:'A tall narrow building or part of a building'},
+  {word:'BARN',   clue:'A large farm building used to store hay or keep animals'},
+  {word:'MANOR',  clue:'A large old country house, usually owned by a wealthy family'},
+  {word:'VAULT',  clue:'A secure underground room for storing valuables'},
+  {word:'PLAZA',  clue:'An open public square in a town or city'},
+  {word:'CANAL',  clue:'A man-made waterway dug to allow boats to travel inland'},
+  {word:'OASIS',  clue:'A green patch in a desert where water is found'},
+  {word:'CAVERN', clue:'A large underground cave'},
+  {word:'RUINS',  clue:'The remains of old buildings that have fallen down or been destroyed'},
+  {word:'TEMPLE', clue:'A building used for worship in many religions'},
+  {word:'MARKET', clue:'A place where people sell goods, often outside on stalls'},
+  {word:'MUSEUM', clue:'A building where interesting objects are kept for people to see'},
+  {word:'PALACE', clue:'A grand building where a king, queen or important ruler lives'},
+  {word:'PRISON', clue:'A building where people are kept as punishment for crimes'},
+  {word:'GARAGE', clue:'A building where cars are kept or repaired'},
+  {word:'STUDIO', clue:'A room where an artist works, or where music or TV is recorded'},
+  {word:'HANGAR', clue:'A very large building where aircraft are stored'},
+
+  // SPORT & GAMES
+  {word:'CHESS',  clue:'A board game for two players using kings, queens and other pieces'},
+  {word:'RUGBY',  clue:'A sport played with an oval ball that you can carry and pass backwards'},
+  {word:'SPRINT', clue:'Running as fast as you possibly can over a short distance'},
+  {word:'RELAY',  clue:'A race where each runner passes a baton to the next team member'},
+  {word:'HURDLE', clue:'A small fence that athletes jump over during a race'},
+  {word:'PIVOT',  clue:'To spin on one foot, used in basketball and dancing'},
+  {word:'SERVE',  clue:'The shot that starts a point in tennis or volleyball'},
+  {word:'TACKLE', clue:'To stop a player who has the ball in football or rugby'},
+  {word:'SCORE',  clue:'The number of points each team has in a game'},
+  {word:'COACH',  clue:'A person who trains a sports team'},
+  {word:'ARENA',  clue:'A large venue where sports events and concerts are held'},
+  {word:'PITCH',  clue:'The area of grass where football or cricket is played'},
+
+  // TRANSPORT
+  {word:'TRAIN',  clue:'A vehicle on rails that carries passengers or goods'},
+  {word:'FERRY',  clue:'A boat that carries people and cars across a stretch of water'},
+  {word:'BARGE',  clue:'A long flat-bottomed boat used on canals and rivers'},
+  {word:'GLIDER', clue:'An aircraft with no engine that floats on air currents'},
+  {word:'TRAM',   clue:'An electric vehicle that runs on rails along city streets'},
+  {word:'BLIMP',  clue:'A large oval airship that floats through the sky very slowly'},
+  {word:'CARGO',  clue:'Goods carried by a ship, plane or lorry'},
+  {word:'STERN',  clue:'The back end of a ship or boat'},
+  {word:'RUDDER', clue:'A flat piece at the back of a boat used to steer it'},
+  {word:'MAST',   clue:'The tall pole on a sailing boat that holds the sails up'},
+  {word:'JETTY',  clue:'A platform sticking out into the water where boats can tie up'},
+  {word:'DEPOT',  clue:'A place where buses or trains are kept when not in use'},
+
+  // MUSIC & ARTS
+  {word:'FLUTE',  clue:'A musical instrument you blow across sideways to make sound'},
+  {word:'CHORD',  clue:'Three or more musical notes played at the same time'},
+  {word:'TEMPO',  clue:'The speed at which a piece of music is played'},
+  {word:'MURAL',  clue:'A large painting done directly on a wall'},
+  {word:'SKETCH', clue:'A quick rough drawing done in pencil'},
+  {word:'CANVAS', clue:'The strong fabric stretched on a frame that artists paint on'},
+  {word:'DRAMA',  clue:'A play or performance -- also the subject at school where you act'},
+  {word:'VERSE',  clue:'A section of a poem or song'},
+  {word:'NOVEL',  clue:'A long book that tells a fictional story'},
+  {word:'FABLE',  clue:'A short story with animals as characters that teaches a lesson'},
+  {word:'MYTH',   clue:'An ancient story about gods and heroes that tries to explain the world'},
+
+  // BODY
+  {word:'ELBOW',  clue:'The bendy joint in the middle of your arm'},
+  {word:'ANKLE',  clue:'The joint that connects your foot to your leg'},
+  {word:'LIVER',  clue:'A large organ in your body that cleans your blood'},
+  {word:'KIDNEY', clue:'One of two bean-shaped organs that filter your blood'},
+  {word:'ARTERY', clue:'A blood vessel that carries blood away from the heart'},
+  {word:'VEIN',   clue:'A blood vessel that carries blood back to the heart'},
+  {word:'FEVER',  clue:'When your body temperature rises too high because you are ill'},
+  {word:'BRUISE', clue:'A dark mark under the skin caused by a knock or bump'},
+  {word:'REFLEX', clue:'An automatic body reaction that happens without thinking'},
+  {word:'BLINK',  clue:'To close and open your eyes very quickly'},
+  {word:'YAWN',   clue:'To open your mouth wide and breathe in deeply when tired'},
+  {word:'SNEEZE', clue:'A sudden explosive burst of air from the nose'},
+
+  // DESCRIBING WORDS
+  {word:'BRAVE',  clue:'Not afraid to do something difficult or dangerous'},
+  {word:'GRUMPY', clue:'In a bad mood and a bit cross about everything'},
+  {word:'PROUD',  clue:'Feeling very pleased about something you or someone else has done'},
+  {word:'CALM',   clue:'Peaceful and relaxed, not worried or excited'},
+  {word:'EAGER',  clue:'Very keen and enthusiastic to do something'},
+  {word:'JOLLY',  clue:'Happy and cheerful'},
+  {word:'CLUMSY', clue:'Tending to knock things over and trip over your own feet'},
+  {word:'SILLY',  clue:'Doing funny things that make people laugh, not being serious'},
+  {word:'GLUM',   clue:'Quiet and unhappy'},
+  {word:'SMUG',   clue:'Too pleased with yourself -- annoyingly self-satisfied'},
+  {word:'WARY',   clue:'Cautious and careful because something might be dangerous'},
+  {word:'TIMID',  clue:'Shy and easily frightened'},
+  {word:'VIVID',  clue:'Bright and strong -- used to describe colours or memories'},
+  {word:'MURKY',  clue:'Dark and dirty -- like muddy water you cannot see through'},
+  {word:'CRISP',  clue:'Fresh and firm, like a cold autumn morning or a new apple'},
+  {word:'FLUFFY', clue:'Light and soft and covered in fluff, like a cloud or a kitten'},
+  {word:'GRUBBY', clue:'Dirty and unwashed'},
+  {word:'SHINY',  clue:'Reflecting light brightly, like a new coin'},
+  {word:'SPIKY',  clue:'Covered in sharp points'},
+  {word:'HOLLOW', clue:'Empty inside, with nothing in the middle'},
+  {word:'COSY',   clue:'Warm and comfortable, like sitting by a fire in a big armchair'},
+  {word:'SOGGY',  clue:'Wet and soft, like a biscuit left too long in a cup of tea'},
+
+  // FANTASY & ADVENTURE
+  {word:'RIDDLE', clue:'A puzzle or question with a clever or tricky answer'},
+  {word:'QUEST',  clue:'A long journey undertaken to find or achieve something important'},
+  {word:'SCROLL', clue:'A roll of paper or parchment with writing on it'},
+  {word:'POTION', clue:'A magical drink said to have special powers'},
+  {word:'CURSE',  clue:'A magic spell intended to cause harm or bad luck'},
+  {word:'CHARM',  clue:'A small object believed to bring good luck'},
+  {word:'RELIC',  clue:'An old object from the past, especially one considered holy'},
+  {word:'LAIR',   clue:'A wild animal\'s den, or the secret hiding place of a villain'},
+  {word:'GOBLIN', clue:'A small mischievous creature from fairy tales'},
+  {word:'DRAGON', clue:'A fire-breathing creature from myths and legends'},
+  {word:'ARCHER', clue:'Someone who shoots arrows with a bow'},
+  {word:'MOAT',   clue:'A deep water-filled trench dug around a castle for protection'},
+  {word:'TURRET', clue:'A small tower at the corner of a castle'},
+  {word:'THRONE', clue:'The special chair a king or queen sits on'},
+  {word:'CROWN',  clue:'A circular headpiece worn by a king or queen'},
+  {word:'WIZARD', clue:'A person with magical powers, usually old and wearing a pointy hat'},
+  {word:'WITCH',  clue:'A woman said to have magical powers, often with a broomstick in stories'},
+  {word:'SPELL',  clue:'A set of magic words said to make something happen'},
+  {word:'WAND',   clue:'A thin stick used by a wizard or fairy to do magic'},
+  {word:'DUNGEON',clue:'A dark underground prison beneath a castle'},
+];
+// ── CROSSWORD LAYOUT ENGINE ──────────────────────────────────────────────────
+// Returns placements for all words, or null for any word it couldn't fit.
+function tryBuildLayout(words) {
+  const placements = [];
+  const grid = {};
+
+  function get(r,c)   { return grid[`${r},${c}`] || null; }
+  function set(r,c,l) { grid[`${r},${c}`] = l; }
+
+  function canPlace(word, row, col, dir) {
+    const dr = dir==='v'?1:0, dc = dir==='h'?1:0;
+    if (get(row-dr, col-dc)) return false;
+    if (get(row+word.length*dr, col+word.length*dc)) return false;
+    for (let i=0; i<word.length; i++) {
+      const r=row+i*dr, c=col+i*dc;
+      const ex = get(r,c);
+      if (ex && ex !== word[i]) return false;
+      if (!ex) {
+        if (dir==='h' && (get(r-1,c)||get(r+1,c))) return false;
+        if (dir==='v' && (get(r,c-1)||get(r,c+1))) return false;
+      }
+    }
+    return true;
+  }
+
+  function doPlace(word, row, col, dir) {
+    const dr=dir==='v'?1:0, dc=dir==='h'?1:0;
+    for (let i=0; i<word.length; i++) set(row+i*dr, col+i*dc, word[i]);
+    placements.push({word, row, col, dir, hintIdx:[]});
+  }
+
+  function findCandidates(word) {
+    const results = [];
+    for (const dir of ['h','v']) {
+      const dr=dir==='v'?1:0, dc=dir==='h'?1:0;
+      for (let li=0; li<word.length; li++) {
+        const letter = word[li];
+        for (const key of Object.keys(grid)) {
+          if (grid[key] !== letter) continue;
+          const [er,ec] = key.split(',').map(Number);
+          const row=er-li*dr, col=ec-li*dc;
+          if (canPlace(word, row, col, dir)) results.push({row,col,dir});
+        }
+      }
+    }
+    return results;
+  }
+
+  // Place first word
+  doPlace(words[0], 0, 0, 'h');
+
+  for (let wi=1; wi<words.length; wi++) {
+    const candidates = findCandidates(words[wi]);
+    if (!candidates.length) return null; // signal failure
+    const pick = candidates[Math.floor(Math.random()*candidates.length)];
+    doPlace(words[wi], pick.row, pick.col, pick.dir);
+  }
+
+  // Normalise to 0-based
+  const keys = Object.keys(grid);
+  const allR = keys.map(k=>+k.split(',')[0]);
+  const allC = keys.map(k=>+k.split(',')[1]);
+  const minR=Math.min(...allR), minC=Math.min(...allC);
+  const maxR=Math.max(...allR), maxC=Math.max(...allC);
+
+  const cells = {};
+  for (const [key,letter] of Object.entries(grid)) {
+    const [r,c] = key.split(',').map(Number);
+    cells[`${r-minR},${c-minC}`] = {letter, solved:false, isHint:false};
+  }
+  for (const p of placements) { p.row-=minR; p.col-=minC; }
+
+  // Assign clue numbers: scan top-to-bottom, left-to-right
+  // A cell gets a number if it starts an across or down word
+  let clueNum = 1;
+  const numbered = {}; // "r,c" -> number
+  for (let r=0; r<maxR-minR+1; r++) {
+    for (let c=0; c<maxC-minC+1; c++) {
+      const key = `${r},${c}`;
+      if (!cells[key]) continue;
+      const startsAcross = cells[key] && !cells[`${r},${c-1}`] && cells[`${r},${c+1}`];
+      const startsDown   = cells[key] && !cells[`${r-1},${c}`] && cells[`${r+1},${c}`];
+      if (startsAcross || startsDown) {
+        numbered[key] = clueNum++;
+      }
+    }
+  }
+  // Attach clue numbers to placements
+  for (const p of placements) {
+    const key = `${p.row},${p.col}`;
+    p.clueNum = numbered[key] || '';
+    p.direction = p.dir === 'h' ? 'across' : 'down';
+  }
+
+  return { cells, rows:maxR-minR+1, cols:maxC-minC+1, placements };
+}
+
+// Picks sessionTotal words that all interlock, swapping out any that don't fit.
+function buildWordSet(pool) {
+  const shuffled = shuffle(pool);
+  const chosen = [shuffled[0]]; // always keep the first
+  let idx = 1;
+
+  while (chosen.length < sessionTotal && idx < shuffled.length) {
+    const candidate = shuffled[idx++];
+    const trial = [...chosen, candidate];
+    // Quick check: try up to 5 random orderings to see if candidate fits
+    let fits = false;
+    for (let attempt=0; attempt<5; attempt++) {
+      const words = [trial[0], ...shuffle(trial.slice(1))].map(c=>c.word);
+      if (tryBuildLayout(words) !== null) { fits = true; break; }
+    }
+    if (fits) chosen.push(candidate);
+  }
+
+  // If we still don't have enough (very unlikely), fill with anything
+  for (let i=idx; chosen.length < sessionTotal && i < shuffled.length; i++) {
+    chosen.push(shuffled[i]);
+  }
+
+  return chosen;
+}
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let queue=[], sessionSolved=0, sessionTotal=5, totalHints=0, totalLetters=0;
+let currentClue=null, typedLetters=[], hintsRevealed=0;
+let layout=null;
+let sessionStartTime=null;
+// Cumulative across all play-agains
+let allPuzzles=0, allLetters=0, allHints=0, allSeconds=0;
+const clueProgress = {};
+
+function shuffle(a){
+  const b=[...a];
+  for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}
+  return b;
+}
+
+function startGame() {
+  ensureAudio();
+
+  // Find a set of words that all interlock, then get a final layout
+  const selected = buildWordSet(ALL_CLUES);
+  const words = selected.map(c=>c.word);
+
+  // Try a few orderings to get a good final layout
+  let layout_result = null;
+  for (let attempt=0; attempt<20; attempt++) {
+    const ordered = [words[0], ...shuffle(words.slice(1))];
+    const result = tryBuildLayout(ordered);
+    if (result) {
+      // Reorder selected to match the ordering that worked
+      const orderedClues = ordered.map(w => selected.find(c=>c.word===w));
+      queue   = [...orderedClues];
+      layout_result = result;
+      break;
+    }
+  }
+
+  // Fallback: shouldn't happen, but just in case
+  if (!layout_result) {
+    queue = [...selected];
+    layout_result = tryBuildLayout(words) || tryBuildLayout(shuffle(words));
+  }
+
+  sessionSolved = 0;
+  totalHints    = 0;
+  totalLetters  = 0;
+  currentClue   = null;
+  layout        = layout_result;
+  sessionStartTime = Date.now();
+  Object.keys(clueProgress).forEach(k => delete clueProgress[k]);
+
+  document.getElementById('finish-screen').style.display = 'none';
+  document.getElementById('game-screen').style.display   = 'block';
+
+  renderGrid();
+  nextClue();
+}
+
+function renderGrid() {
+  const gridEl = document.getElementById('cw-grid');
+  if (!layout) return;
+  gridEl.style.display='grid';
+  gridEl.style.gridTemplateColumns = `repeat(${layout.cols}, var(--cs))`;
+  gridEl.style.gridTemplateRows    = `repeat(${layout.rows}, var(--cs))`;
+  gridEl.innerHTML = '';
+
+  // Build a map of which cells are the start of a placement (for numbering)
+  const startMap = {}; // "r,c" -> clueNumber
+  for (const p of layout.placements) {
+    const key = `${p.row},${p.col}`;
+    if (!startMap[key]) startMap[key] = p.clueNum;
+  }
+
+  // Build active-word cell set
+  const activeSet = new Set();
+  if (currentClue) {
+    const p = layout.placements.find(x => x.word === currentClue.word);
+    if (p) {
+      const dr=p.dir==='v'?1:0, dc=p.dir==='h'?1:0;
+      for (let i=0; i<p.word.length; i++) activeSet.add(`${p.row+i*dr},${p.col+i*dc}`);
+    }
+  }
+
+  for (let r=0; r<layout.rows; r++) {
+    for (let c=0; c<layout.cols; c++) {
+      const cell = document.createElement('div');
+      const key  = `${r},${c}`;
+      const data = layout.cells[key];
+      if (!data) {
+        cell.className = 'cw-cell empty';
+      } else if (data.solved) {
+        cell.className = 'cw-cell ' + (data.isHint ? 'solved-hint' : 'solved-normal');
+        cell.textContent = data.letter.toLowerCase();
+      } else {
+        cell.className = 'cw-cell pending' + (activeSet.has(key) ? ' active-word' : '');
+        cell.style.cursor = 'pointer';
+        cell.addEventListener('click', () => onCellTap(r, c));
+      }
+      // Add clue number label
+      if (data && startMap[key]) {
+        const num = document.createElement('span');
+        num.className = 'cell-num';
+        num.textContent = startMap[key];
+        cell.appendChild(num);
+      }
+      gridEl.appendChild(cell);
+    }
+  }
+}
+
+function revealInGrid(word, isHintArr) {
+  const p = layout.placements.find(x=>x.word===word);
+  if (!p) return;
+  const dr=p.dir==='v'?1:0, dc=p.dir==='h'?1:0;
+  for (let i=0; i<word.length; i++) {
+    const key=`${p.row+i*dr},${p.col+i*dc}`;
+    if (layout.cells[key]) { layout.cells[key].solved=true; layout.cells[key].isHint=isHintArr[i]; }
+  }
+}
+
+function saveCurrentProgress() {
+  if (currentClue) {
+    clueProgress[currentClue.word] = {
+      typedLetters: [...typedLetters],
+      hintsRevealed
+    };
+  }
+}
+
+function loadClue(clue) {
+  currentClue = clue;
+  const saved = clueProgress[clue.word];
+  if (saved) {
+    typedLetters  = [...saved.typedLetters];
+    hintsRevealed = saved.hintsRevealed;
+  } else {
+    typedLetters  = Array(clue.word.length).fill('');
+    hintsRevealed = 0;
+  }
+  const p = layout.placements.find(x => x.word === clue.word);
+  const dir = p ? p.direction : '';
+  const num = p ? p.clueNum : '';
+  const len = clue.word.length;
+  document.getElementById('clue-number').textContent = `${num} ${dir} (${len})`;
+  document.getElementById('clue-text').textContent   = clue.clue;
+  updateSkipMsg();
+  renderLetterRow();
+  renderGrid();
+}
+
+// Called when player taps a cell in the grid
+function onCellTap(r, c) {
+  ensureAudio();
+  const key = `${r},${c}`;
+  const data = layout.cells[key];
+  if (!data || data.solved) return; // ignore black cells and solved words
+
+  // Find which unsolved placements pass through this cell
+  const hits = layout.placements.filter(p => {
+    if (layout.cells[`${p.row},${p.col}`]?.solved) return false; // already solved
+    const dr=p.dir==='v'?1:0, dc=p.dir==='h'?1:0;
+    for (let i=0; i<p.word.length; i++) {
+      if (p.row+i*dr===r && p.col+i*dc===c) return true;
+    }
+    return false;
+  });
+  if (!hits.length) return;
+
+  // If multiple hits (intersection), cycle between them on repeated taps
+  let target = hits[0];
+  if (hits.length > 1 && currentClue) {
+    const curIdx = hits.findIndex(p => p.word === currentClue.word);
+    target = hits[(curIdx + 1) % hits.length];
+  }
+
+  // Find the clue object for this placement
+  const clueObj = queue.find(c => c.word === target.word)
+    || (currentClue?.word === target.word ? currentClue : null);
+  if (!clueObj || clueObj.word === currentClue?.word) return;
+
+  saveCurrentProgress();
+  // Move current clue back to queue if not done, swap target to front
+  if (currentClue) queue = [currentClue, ...queue.filter(c => c.word !== target.word)];
+  loadClue(clueObj);
+}
+
+function nextClue() {
+  if (sessionSolved>=sessionTotal||queue.length===0){showFinish();return;}
+  loadClue(queue.shift());
+}
+
+function updateSkipMsg() {
+  const n = queue.length + (currentClue ? 1 : 0);
+  document.getElementById("skip-count").textContent =
+    n > 1 ? `${n} clues still to solve` : "";
+}
+
+// For the current clue, return an array of crossing letters already solved (or '' if not)
+function getCrossLetters() {
+  if (!currentClue || !layout) return [];
+  const p = layout.placements.find(x => x.word === currentClue.word);
+  if (!p) return [];
+  const dr = p.dir==='v' ? 1 : 0;
+  const dc = p.dir==='h' ? 1 : 0;
+  return currentClue.word.split('').map((_, i) => {
+    const key = `${p.row + i*dr},${p.col + i*dc}`;
+    const cell = layout.cells[key];
+    return (cell && cell.solved) ? cell.letter.toLowerCase() : '';
+  });
+}
+
+function renderLetterRow() {
+  const row = document.getElementById('letter-row');
+  row.innerHTML = '';
+  const crossLetters = getCrossLetters();
+  for (let i=0; i<currentClue.word.length; i++) {
+    const box = document.createElement('div');
+    box.id = 'lb-' + i;
+    if (!typedLetters[i]) {
+      if (crossLetters[i]) {
+        box.className = 'letter-box cross-revealed';
+        box.textContent = crossLetters[i];
+      } else {
+        box.className = 'letter-box';
+      }
+    } else if (i < hintsRevealed) {
+      box.className = 'letter-box hint-revealed';
+      box.textContent = typedLetters[i].toLowerCase();
+    } else {
+      box.className = 'letter-box filled';
+      box.textContent = typedLetters[i].toLowerCase();
+    }
+    row.appendChild(box);
+  }
+}
+
+function getNextEmpty() { return typedLetters.indexOf(''); }
+
+function useHint() {
+  ensureAudio();
+  const idx = getNextEmpty();
+  if (idx===-1) return;
+  typedLetters[idx] = currentClue.word[idx];
+  hintsRevealed = Math.max(hintsRevealed, idx+1);
+  totalHints++;
+  const box = document.getElementById(`lb-${idx}`);
+  if (box) { box.className='letter-box hint-revealed'; box.textContent=currentClue.word[idx].toLowerCase(); }
+  sndHint();
+  if (typedLetters.join('')===currentClue.word) wordSolved();
+}
+
+function skipClue() {
+  ensureAudio();
+  if (queue.length===0) {
+    document.getElementById('skip-count').textContent='No more clues to skip to!'; return;
+  }
+  saveCurrentProgress();
+  queue.push(currentClue);
+  document.getElementById('skip-count').textContent='Moved to end of the queue';
+  setTimeout(nextClue, 220);
+}
+
+function wordSolved() {
+  const word = currentClue.word;
+  const isHintArr = word.split('').map((_,i) => i < hintsRevealed);
+  for (let i=0; i<word.length; i++) {
+    const box = document.getElementById(`lb-${i}`);
+    if (box) box.className='letter-box correct';
+  }
+  sndWord();
+  sessionSolved++;
+  revealInGrid(word, isHintArr);
+
+  setTimeout(()=>{
+    renderGrid();
+    if (sessionSolved>=sessionTotal) showFinish();
+    else                             nextClue();
+  }, 650);
+}
+
+function formatTime(ms) {
+  const s = Math.floor(ms/1000);
+  const m = Math.floor(s/60);
+  return m > 0 ? `${m}m ${s%60}s` : `${s}s`;
+}
+
+function renderMiniGrid(containerEl) {
+  if (!layout) return;
+  const cs = 22; // smaller cell size for mini grid
+  const grid = document.createElement('div');
+  grid.className = 'cw-grid-mini';
+  grid.style.gridTemplateColumns = `repeat(${layout.cols}, ${cs}px)`;
+  grid.style.gridTemplateRows    = `repeat(${layout.rows}, ${cs}px)`;
+  for (let r=0; r<layout.rows; r++) {
+    for (let c=0; c<layout.cols; c++) {
+      const cell = document.createElement('div');
+      const data = layout.cells[`${r},${c}`];
+      cell.style.cssText = `width:${cs}px;height:${cs}px;display:flex;align-items:center;justify-content:center;font-family:'Fredoka One',cursive;font-size:0.65rem;font-weight:bold;`;
+      if (!data) {
+        cell.style.background = '#111';
+      } else {
+        cell.style.cssText += `border:1px solid #bbb;background:white;color:#111;`;
+        cell.textContent = data.letter.toLowerCase();
+      }
+      grid.appendChild(cell);
+    }
+  }
+  containerEl.appendChild(grid);
+}
+
+function showFinish() {
+  const elapsed = Math.round((Date.now() - sessionStartTime) / 1000);
+  allPuzzles++;
+  allLetters += totalLetters;
+  allHints   += totalHints;
+  allSeconds += elapsed;
+
+  sndFinish(); launchConfetti();
+  document.getElementById('game-screen').style.display  = 'none';
+  document.getElementById('finish-screen').style.display= 'block';
+
+  const hintText = totalHints > 0 ? `${totalHints} hint${totalHints===1?'':'s'}` : 'no hints';
+  let statsHTML = `${totalLetters} letters · ${hintText} · ${formatTime(elapsed * 1000)}`;
+  if (allPuzzles > 1) {
+    const allHintText = allHints > 0 ? `${allHints} hints` : 'no hints';
+    statsHTML += `<br><span style="font-size:0.78rem;opacity:0.55">${allPuzzles} puzzles total · ${allLetters} letters · ${allHintText} · ${formatTime(allSeconds * 1000)}</span>`;
+  }
+  document.getElementById('finish-stats').innerHTML = statsHTML;
+
+  const wrap = document.getElementById('finish-grid-wrap');
+  wrap.innerHTML = '';
+  renderMiniGrid(wrap);
+}
+
+function launchConfetti() {
+  const cols=['#f5c842','#4ecca3','#e94560','#a8b2d8','#ff9ff3'];
+  for (let i=0;i<60;i++) {
+    setTimeout(()=>{
+      const el=document.createElement('div');
+      el.className='confetti-piece';
+      el.style.cssText=`left:${Math.random()*100}vw;top:-20px;background:${cols[Math.floor(Math.random()*cols.length)]};transform:rotate(${Math.random()*360}deg)`;
+      document.body.appendChild(el);
+      el.animate([{top:'-20px',opacity:1},{top:'110vh',opacity:0}],
+        {duration:1300+Math.random()*900,easing:'ease-in'}).onfinish=()=>el.remove();
+    }, i*28);
+  }
+}
+
+// Auto-start on load
+window.addEventListener('load', startGame);
+
+// ── KEYBOARD ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  ensureAudio();
+  if (!currentClue) return;
+
+  if (e.key==='Backspace') {
+    for (let i=typedLetters.length-1; i>=hintsRevealed; i--) {
+      if (typedLetters[i]) {
+        typedLetters[i]='';
+        const box=document.getElementById(`lb-${i}`);
+        if (box){box.className='letter-box';box.textContent='';}
+        break;
+      }
+    }
+    return;
+  }
+
+  const key=e.key.toUpperCase();
+  if (key.length!==1||key<'A'||key>'Z') return;
+
+  const idx=getNextEmpty();
+  if (idx===-1) return;
+
+  if (key===currentClue.word[idx]) {
+    typedLetters[idx]=key;
+    totalLetters++;
+    sndLetter();
+    const box=document.getElementById(`lb-${idx}`);
+    if (box){box.className='letter-box filled';box.textContent=key.toLowerCase();}
+    if (typedLetters.join('')===currentClue.word) wordSolved();
+  } else {
+    sndWrong();
+    const box=document.getElementById(`lb-${idx}`);
+    if (box){box.classList.add('shake');setTimeout(()=>box.classList.remove('shake'),350);}
+  }
+});
+</script>
+</body>
+</html>
